@@ -84,9 +84,30 @@ final class ViewFallback {
         // Known ids: recover_button (Archive) sits beside left_button (Open).
         int recoverId = r.getIdentifier("recover_button", "id", SETTINGS);
         int leftId = r.getIdentifier("left_button", "id", SETTINGS);
+        View recover = recoverId != 0 ? root.findViewById(recoverId) : null;
+        boolean recoverShown = recover != null && recover.getVisibility() == View.VISIBLE;
+
+        // Apps without an Archive button (system apps...) come with Open hidden too.
+        // Show it whenever the app can be launched and no Restore button is taking its place.
+        if (leftId != 0 && !recoverShown) {
+            View left = root.findViewById(leftId);
+            if (left != null && left.getVisibility() != View.VISIBLE
+                    && a.getPackageManager().getLaunchIntentForPackage(pkg) != null) {
+                left.setVisibility(View.VISIBLE);
+                makeOpen(a, left, pkg, null);
+                StringBuilder chain = new StringBuilder();
+                for (View p = left; p != null && chain.length() < 200; ) {
+                    chain.append(p.getClass().getSimpleName()).append('(').append(p.getVisibility())
+                            .append(")<");
+                    p = p.getParent() instanceof View ? (View) p.getParent() : null;
+                }
+                m.log(Log.INFO, TAG, "forced Open visible for " + pkg + " chain=" + chain);
+                return;
+            }
+        }
+
         if (recoverId != 0) {
-            View recover = root.findViewById(recoverId);
-            if (recover != null && recover.getVisibility() == View.VISIBLE
+            if (recoverShown
                     && sLabels.contains(norm(firstText(recover)))) {
                 recover.setVisibility(View.GONE);
                 View left = leftId != 0 ? root.findViewById(leftId) : null;
@@ -131,8 +152,9 @@ final class ViewFallback {
             if (label != null) swapIcon(a, tv);
         }
         boolean ok = a.getPackageManager().getLaunchIntentForPackage(pkg) != null;
+        // Don't touch alpha: the stock disabled look comes from the view's enabled state.
         target.setEnabled(ok);
-        target.setAlpha(ok ? 1f : 0.4f);
+        if (target != tv && tv != null) tv.setEnabled(ok);
         target.setOnClickListener(v -> {
             try {
                 Intent i = a.getPackageManager().getLaunchIntentForPackage(pkg);
