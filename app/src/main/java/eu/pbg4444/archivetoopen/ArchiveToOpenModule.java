@@ -8,7 +8,9 @@ import io.github.libxposed.api.XposedModuleInterface;
 /**
  * ColorOS 17: turns the "Archive" button on the App info page back into "Open".
  *
- * Three layers, so a ROM update that renames something doesn't kill the module:
+ * Layers, so a ROM update that renames something doesn't kill the module:
+ *   0. Flow hooks   - patch performOpenButton / updateAppArchiveAndRestoreButtonStatus after they
+ *                     run (keeps Restore for archived apps, shows Open on system apps)
  *   1. Known hook   - AppInfoFeature#isSupportArchingFeature() -> false
  *   2. Discovery    - if that class/method is gone, scan Settings' dex for *AppInfo* classes
  *                     and hook any no-arg boolean method that looks like an archive feature check
@@ -39,6 +41,13 @@ public final class ArchiveToOpenModule extends XposedModule {
             log(Log.ERROR, TAG, "feature_hooks_failed", t);
         }
         log(Log.INFO, TAG, "feature hooks installed: " + hooked);
+
+        try {
+            int n = ArchiveFlowHooks.install(this, param.getClassLoader());
+            log(Log.INFO, TAG, "flow hooks installed: " + n);
+        } catch (Throwable t) {
+            log(Log.WARN, TAG, "flow hooks unavailable (ROM differs from 17.0.0): " + t);
+        }
 
         try {
             ViewFallback.install(this);
