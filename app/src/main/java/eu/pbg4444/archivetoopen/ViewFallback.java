@@ -39,6 +39,11 @@ final class ViewFallback {
     private static final Map<Activity, String> LOGGED =
             Collections.synchronizedMap(new WeakHashMap<>());
 
+    private static final Map<String, Boolean> LAUNCHABLE = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static int sRecoverId = -1, sLeftId = -1;       // resolved once per process
+    private static Method sGetSfm, sGetFragments, sGetArgs;   // cached reflection
+
     private static Set<String> sLabels;
     private static String sOpen;
 
@@ -56,6 +61,7 @@ final class ViewFallback {
                         Activity a = (Activity) t;
                         if (SETTINGS.equals(a.getPackageName())) {
                             try {
+                                LAUNCHABLE.clear();
                                 attach(m, a);
                                 patch(m, a);
                             } catch (Throwable e) {
@@ -67,6 +73,16 @@ final class ViewFallback {
                 });
     }
 
+    /** Cached per page visit so a hidden Open on a non-launchable app doesn't cost an IPC per layout. */
+    private static boolean launchable(Activity a, String pkg) {
+        Boolean b = LAUNCHABLE.get(pkg);
+        if (b == null) {
+            b = a.getPackageManager().getLaunchIntentForPackage(pkg) != null;
+            LAUNCHABLE.put(pkg, b);
+        }
+        return b;
+    }
+
     private static void attach(XposedModule m, Activity a) {
         if (INSTALLED.put(a, true) != null) return;
         a.getWindow().getDecorView().getViewTreeObserver().addOnGlobalLayoutListener(() -> {
@@ -75,24 +91,29 @@ final class ViewFallback {
     }
 
     private static void patch(XposedModule m, Activity a) {
-        String pkg = resolvePackage(a);
-        if (pkg == null) return;                              // not an app info page
         Resources r = a.getResources();
-        initStrings(r);
+        if (sRecoverId < 0) {
+            sRecoverId = r.getIdentifier("recover_button", "id", SETTINGS);
+            sLeftId = r.getIdentifier("left_button", "id", SETTINGS);
+        }
         View root = a.getWindow().getDecorView();
 
         // Known ids: recover_button (Archive) sits beside left_button (Open).
-        int recoverId = r.getIdentifier("recover_button", "id", SETTINGS);
-        int leftId = r.getIdentifier("left_button", "id", SETTINGS);
-        View recover = recoverId != 0 ? root.findViewById(recoverId) : null;
+        View recover = sRecoverId != 0 ? root.findViewById(sRecoverId) : null;
+        View left = sLeftId != 0 ? root.findViewById(sLeftId) : null;
+        boolean haveIds = sRecoverId != 0 || sLeftId != 0;
+        // Cheap exit for every other Settings page (no reflection, no tree walk).
+        if (haveIds && recover == null && left == null) return;
+
+        String pkg = resolvePackage(a);
+        if (pkg == null) return;
+        initStrings(r);
         boolean recoverShown = recover != null && recover.getVisibility() == View.VISIBLE;
 
         // Apps without an Archive button (system apps...) come with Open hidden too.
         // Show it whenever the app can be launched and no Restore button is taking its place.
-        if (leftId != 0 && !recoverShown) {
-            View left = root.findViewById(leftId);
-            if (left != null && left.getVisibility() != View.VISIBLE
-                    && a.getPackageManager().getLaunchIntentForPackage(pkg) != null) {
+        if (left != null && !recoverShown) {
+            if (left.getVisibility() != View.VISIBLE && launchable(a, pkg)) {
                 left.setVisibility(View.VISIBLE);
                 makeOpen(a, left, pkg, null);
                 StringBuilder chain = new StringBuilder();
@@ -106,11 +127,10 @@ final class ViewFallback {
             }
         }
 
-        if (recoverId != 0) {
+        if (recover != null) {
             if (recoverShown
                     && sLabels.contains(norm(firstText(recover)))) {
                 recover.setVisibility(View.GONE);
-                View left = leftId != 0 ? root.findViewById(leftId) : null;
                 if (left != null) {
                     left.setVisibility(View.VISIBLE);
                     makeOpen(a, left, pkg, null);
@@ -121,6 +141,7 @@ final class ViewFallback {
         }
 
         // Text-based: any button whose label is the Archive string.
+        if (haveIds) return;       // ids are authoritative; text walk is only for ROMs without them
         List<TextView> hits = new ArrayList<>();
         List<String> seen = new ArrayList<>();
         collect(root, hits, seen);
@@ -259,11 +280,14 @@ final class ViewFallback {
 
     private static String resolvePackage(Activity a) {
         try {
-            Object fm = a.getClass().getMethod("getSupportFragmentManager").invoke(a);
-            List<?> frs = (List<?>) fm.getClass().getMethod("getFragments").invoke(fm);
+            if (sGetSfm == null) sGetSfm = a.getClass().getMethod("getSupportFragmentManager");
+            Object fm = sGetSfm.invoke(a);
+            if (sGetFragments == null) sGetFragments = fm.getClass().getMethod("getFragments");
+            List<?> frs = (List<?>) sGetFragments.invoke(fm);
             for (int i = frs.size() - 1; i >= 0; i--) {
                 Object f = frs.get(i);
-                Bundle args = (Bundle) f.getClass().getMethod("getArguments").invoke(f);
+                if (sGetArgs == null) sGetArgs = f.getClass().getMethod("getArguments");
+                Bundle args = (Bundle) sGetArgs.invoke(f);
                 String p = args == null ? null : args.getString("package");
                 if (p != null) return p;
             }
