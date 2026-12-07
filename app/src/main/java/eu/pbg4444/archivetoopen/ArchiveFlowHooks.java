@@ -89,8 +89,11 @@ final class ArchiveFlowHooks {
         open.setVisibility(launchable ? View.VISIBLE : View.GONE);
         open.setEnabled(launchable);
         if (launchable && !open.hasOnClickListeners()) {
+            // Stock normally wires this itself (user-aware). Only if it didn't, launch for the
+            // page's user: ColorOS clone ("multi app") user id, else the controller's user id.
+            final int user = pageUser(feat, controller);
             open.setOnClickListener(v -> {
-                try { v.getContext().startActivity(intent); } catch (Throwable ignored) { }
+                try { UserLaunch.start(v.getContext(), intent, user); } catch (Throwable ignored) { }
             });
         }
     }
@@ -101,6 +104,16 @@ final class ArchiveFlowHooks {
         if (archived == null || archived) return;                          // keep Restore
         View recover = (View) field(chain.getThisObject(), "mRecoverButton");
         if (recover != null && recover.getVisibility() != View.GONE) recover.setVisibility(View.GONE);
+    }
+
+    private static int pageUser(Object feature, Object controller) {
+        try {
+            Object multi = field(feature, "mMultiAppUserId");
+            if (multi instanceof Integer && (Integer) multi > 0) return (Integer) multi;
+            Object uid = field(controller, "mUserId");
+            if (uid instanceof Integer) return (Integer) uid;
+        } catch (Throwable ignored) { }
+        return UserLaunch.myUser();
     }
 
     // ----------------------------------------------------------------- reflection
