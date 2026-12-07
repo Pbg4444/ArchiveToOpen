@@ -11,11 +11,25 @@ android {
         versionCode = 1
         versionName = "1.0.0"
     }
+    // Stable signing key: when KEYSTORE_FILE (+ KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD) are set
+    // the release APK is signed with it, so new builds install over old ones.
+    // Without them it falls back to the debug key.
+    val ksFile = System.getenv("KEYSTORE_FILE")
+    if (!ksFile.isNullOrEmpty() && file(ksFile).exists()) {
+        signingConfigs {
+            create("release") {
+                storeFile = file(ksFile)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Signed with the debug key so the APK installs straight from a file manager.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
     compileOptions {
