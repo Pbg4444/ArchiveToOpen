@@ -1,6 +1,6 @@
-# Archive To Open (ColorOS 17)
+# Archive To Open (ColorOS 17 Global)
 
-LSPosed module. Turns the App info page's new *Archive* button back into *Open* (with the icon).
+A Xposed module that turns the App info page's new *Archive* button back into *Open* (with the icon).
 
 libxposed API 102 - Android SDK 37
 
