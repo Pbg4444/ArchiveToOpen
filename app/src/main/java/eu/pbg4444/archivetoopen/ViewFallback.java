@@ -74,11 +74,12 @@ final class ViewFallback {
     }
 
     /** Cached per page visit so a hidden Open on a non-launchable app doesn't cost an IPC per layout. */
-    private static boolean launchable(Activity a, String pkg) {
-        Boolean b = LAUNCHABLE.get(pkg);
+    private static boolean launchable(Activity a, String pkg, int user) {
+        String key = pkg + "@" + user;
+        Boolean b = LAUNCHABLE.get(key);
         if (b == null) {
-            b = a.getPackageManager().getLaunchIntentForPackage(pkg) != null;
-            LAUNCHABLE.put(pkg, b);
+            b = UserLaunch.launchIntent(a, pkg, user) != null;
+            LAUNCHABLE.put(key, b);
         }
         return b;
     }
@@ -108,14 +109,15 @@ final class ViewFallback {
         String pkg = resolvePackage(a);
         if (pkg == null) return;
         initStrings(r);
+        int user = resolveUser(a);
         boolean recoverShown = recover != null && recover.getVisibility() == View.VISIBLE;
 
         // Apps without an Archive button (system apps...) come with Open hidden too.
         // Show it whenever the app can be launched and no Restore button is taking its place.
         if (left != null && !recoverShown) {
-            if (left.getVisibility() != View.VISIBLE && launchable(a, pkg)) {
+            if (left.getVisibility() != View.VISIBLE && launchable(a, pkg, user)) {
                 left.setVisibility(View.VISIBLE);
-                makeOpen(a, left, pkg, null);
+                makeOpen(a, left, pkg, user, null);
                 StringBuilder chain = new StringBuilder();
                 for (View p = left; p != null && chain.length() < 200; ) {
                     chain.append(p.getClass().getSimpleName()).append('(').append(p.getVisibility())
@@ -133,7 +135,7 @@ final class ViewFallback {
                 recover.setVisibility(View.GONE);
                 if (left != null) {
                     left.setVisibility(View.VISIBLE);
-                    makeOpen(a, left, pkg, null);
+                    makeOpen(a, left, pkg, user, null);
                     m.log(Log.INFO, TAG, "id patch: recover_button -> left_button for " + pkg);
                     return;
                 }
@@ -152,7 +154,7 @@ final class ViewFallback {
                 if (!(target.getParent() instanceof View)) break;
                 target = (View) target.getParent();
             }
-            makeOpen(a, target, pkg, tv);
+            makeOpen(a, target, pkg, user, tv);
             m.log(Log.INFO, TAG, "text patch for " + pkg);
         }
         if (hits.isEmpty()) {
@@ -164,7 +166,7 @@ final class ViewFallback {
         }
     }
 
-    private static void makeOpen(Activity a, View target, String pkg, TextView label) {
+    private static void makeOpen(Activity a, View target, String pkg, int user, TextView label) {
         TextView tv = label != null ? label : findText(target);
         if (tv != null) {
             if (label != null || tv.getText() == null || tv.getText().length() == 0) {
@@ -172,15 +174,15 @@ final class ViewFallback {
             }
             if (label != null) swapIcon(a, tv);
         }
-        boolean ok = a.getPackageManager().getLaunchIntentForPackage(pkg) != null;
+        boolean ok = launchable(a, pkg, user);
         // Don't touch alpha: the stock disabled look comes from the view's enabled state.
         target.setEnabled(ok);
         if (target != tv && tv != null) tv.setEnabled(ok);
         target.setOnClickListener(v -> {
             try {
-                Intent i = a.getPackageManager().getLaunchIntentForPackage(pkg);
+                Intent i = UserLaunch.launchIntent(a, pkg, user);
                 if (i == null) throw new IllegalStateException("no launcher");
-                a.startActivity(i);
+                UserLaunch.start(a, i, user);
             } catch (Throwable t) {
                 Toast.makeText(a, "Can't open this app", Toast.LENGTH_SHORT).show();
             }
@@ -277,6 +279,22 @@ final class ViewFallback {
     }
 
     private static String norm(String s) { return s == null ? "" : s.trim().toLowerCase(); }
+
+    /** Same sources Settings uses: intent "userId", then EXTRA_USER_HANDLE; else the current user. */
+    private static int resolveUser(Activity a) {
+        Intent i = a.getIntent();
+        if (i != null) {
+            int id = i.getIntExtra("userId", -1);
+            if (id >= 0) return id;
+            try {
+                Object h = i.getParcelableExtra("android.intent.extra.user_handle");
+                if (h instanceof android.os.UserHandle) return h.hashCode();
+            } catch (Throwable ignored) { }
+            id = i.getIntExtra("android.intent.extra.user_handle", -1);
+            if (id >= 0) return id;
+        }
+        return UserLaunch.myUser();
+    }
 
     private static String resolvePackage(Activity a) {
         try {
