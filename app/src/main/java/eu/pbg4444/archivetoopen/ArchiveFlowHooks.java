@@ -4,7 +4,6 @@ import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.util.Log;
 import android.view.View;
-import android.widget.TextView;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -50,7 +49,7 @@ final class ArchiveFlowHooks {
                 .intercept(chain -> {
                     Object r = chain.proceed();
                     try {
-                        afterOpen(m, chain, r);
+                        afterOpen(chain, r);
                     } catch (Throwable t) {
                         m.log(Log.ERROR, TAG, "afterOpen failed", t);
                     }
@@ -63,7 +62,7 @@ final class ArchiveFlowHooks {
                 .intercept(chain -> {
                     Object r = chain.proceed();
                     try {
-                        afterUpdate(m, chain);
+                        afterUpdate(chain);
                     } catch (Throwable t) {
                         m.log(Log.ERROR, TAG, "afterUpdate failed", t);
                     }
@@ -74,7 +73,7 @@ final class ArchiveFlowHooks {
         return 2;
     }
 
-    private static void afterOpen(XposedModule m, XposedInterface.Chain chain, Object result) {
+    private static void afterOpen(XposedInterface.Chain chain, Object result) {
         if (!(result instanceof Boolean) || !((Boolean) result)) return;   // feature not handling it
         Object controller = chain.getArgs().size() > 1 ? chain.getArg(1) : null;
         Boolean archived = isArchived(controller);
@@ -98,7 +97,7 @@ final class ArchiveFlowHooks {
         }
     }
 
-    private static void afterUpdate(XposedModule m, XposedInterface.Chain chain) {
+    private static void afterUpdate(XposedInterface.Chain chain) {
         Object controller = chain.getArg(0);
         Boolean archived = isArchived(controller);
         if (archived == null || archived) return;                          // keep Restore

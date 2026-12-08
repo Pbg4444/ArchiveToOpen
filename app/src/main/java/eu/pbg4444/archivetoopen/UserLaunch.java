@@ -16,7 +16,12 @@ final class UserLaunch {
     private UserLaunch() { }
 
     static int myUser() {
-        return Process.myUserHandle().hashCode();   // UserHandle.hashCode() == user id
+        return idOf(Process.myUserHandle());
+    }
+
+    /** UserHandle.getIdentifier() is hidden; hashCode() is documented to return the same id. */
+    static int idOf(UserHandle h) {
+        return h.hashCode();
     }
 
     /** Launcher intent for pkg as seen by {@code userId}, or null if it has none. */
