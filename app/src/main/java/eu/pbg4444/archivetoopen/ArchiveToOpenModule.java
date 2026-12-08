@@ -11,10 +11,9 @@ import io.github.libxposed.api.XposedModuleInterface;
  * Layers, so a ROM update that renames something doesn't kill the module:
  *   0. Flow hooks   - patch performOpenButton / updateAppArchiveAndRestoreButtonStatus after they
  *                     run (keeps Restore for archived apps, shows Open on system apps)
- *   1. Known hook   - AppInfoFeature#isSupportArchingFeature() -> false
- *   2. Discovery    - if that class/method is gone, scan Settings' dex for *AppInfo* classes
- *                     and hook any no-arg boolean method that looks like an archive feature check
- *   3. View patch   - if the page still shows an Archive button, swap it for Open at the view level
+ *   1/2. Fallback   - ONLY if layer 0 can't install: force AppInfoFeature#isSupportArchingFeature()
+ *                     to false, or discover a renamed equivalent by scanning Settings' dex
+ *   3. View patch   - always on: if the page still shows an Archive button, swap it for Open
  */
 public final class ArchiveToOpenModule extends XposedModule {
     static final String TAG = "ArchiveToOpen";
@@ -34,19 +33,26 @@ public final class ArchiveToOpenModule extends XposedModule {
         if (!SETTINGS.equals(param.getPackageName()) || installed) return;
         installed = true;
 
-        int hooked = 0;
-        try {
-            hooked = FeatureHooks.install(this, param.getClassLoader(), param.getApplicationInfo());
-        } catch (Throwable t) {
-            log(Log.ERROR, TAG, "feature_hooks_failed", t);
-        }
-        log(Log.INFO, TAG, "feature hooks installed: " + hooked);
-
+        // Preferred: precise flow hooks (leave Restore, system apps and the rest of the page alone).
+        boolean flow = false;
         try {
             int n = ArchiveFlowHooks.install(this, param.getClassLoader());
+            flow = n > 0;
             log(Log.INFO, TAG, "flow hooks installed: " + n);
         } catch (Throwable t) {
             log(Log.WARN, TAG, "flow hooks unavailable (ROM differs from 17.0.0): " + t);
+        }
+
+        // Only if the flow hooks are unavailable: the blunt "archiving unsupported" hooks.
+        // They also change unrelated App info behaviour, so they are not used otherwise.
+        if (!flow) {
+            int hooked = 0;
+            try {
+                hooked = FeatureHooks.install(this, param.getClassLoader(), param.getApplicationInfo());
+            } catch (Throwable t) {
+                log(Log.ERROR, TAG, "feature_hooks_failed", t);
+            }
+            log(Log.INFO, TAG, "fallback feature hooks installed: " + hooked);
         }
 
         try {
