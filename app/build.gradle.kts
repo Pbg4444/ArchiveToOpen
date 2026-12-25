@@ -8,8 +8,8 @@ android {
         applicationId = "eu.pbg4444.archivetoopen"
         minSdk = 31
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
     }
     // Stable signing key: when KEYSTORE_FILE (+ KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD) are set
     // the release APK is signed with it, so new builds install over old ones.
