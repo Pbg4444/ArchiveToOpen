@@ -1,136 +1,115 @@
 package eu.pbg4444.archivetoopen;
 
 import android.content.Intent;
-import android.content.pm.ApplicationInfo;
-import android.util.Log;
 import android.view.View;
+
+import io.github.libxposed.api.XposedModule;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
-import io.github.libxposed.api.XposedInterface;
-import io.github.libxposed.api.XposedModule;
-
 /**
  * Layer 0 - precise fix, written against the real Settings 17.0.0 code.
  *
- * In that build the overseas archive UI is gated by AppInfoFeature#isExpArchiveUiEnabled(), which
- * is only called from two public methods:
+ * <p>In that build the overseas archive UI is gated by AppInfoFeature#isExpArchiveUiEnabled(),
+ * which is only called from two public methods:
  *
- *   performOpenButton(Intent, AppButtonsPreferenceController)
- *       hides the Open button for EVERY app when the gate is on (that is why system apps lose
- *       Open). Without the gate it shows Open iff a launch intent exists.
- *   updateAppArchiveAndRestoreButtonStatus(AppButtonsPreferenceController)
- *       shows Restore for archived apps, Archive for archivable ones, nothing otherwise.
+ * <ul>
+ *   <li>performOpenButton(Intent, AppButtonsPreferenceController) hides the Open button for EVERY
+ *       app when the gate is on (that is why system apps lose Open). Without the gate it shows Open
+ *       iff a launch intent exists.
+ *   <li>updateAppArchiveAndRestoreButtonStatus(AppButtonsPreferenceController) shows Restore for
+ *       archived apps, Archive for archivable ones, nothing otherwise.
+ * </ul>
  *
- * Both are patched AFTER they run (nothing tiny/inlinable gets hooked):
- *   - not archived: Open = visible iff launchable (stock "non-archive" rule), Archive hidden
- *   - archived:     left completely alone, so the Restore button keeps working
+ * <p>Both are patched AFTER they run (nothing tiny/inlinable gets hooked):
+ *
+ * <ul>
+ *   <li>not archived: Open = visible iff launchable (stock "non-archive" rule), Archive hidden
+ *   <li>archived: left completely alone, so the Restore button keeps working
+ * </ul>
  */
 final class ArchiveFlowHooks {
-    private static final String TAG = ArchiveToOpenModule.TAG;
-    private static final String FEATURE = "com.oplus.settings.feature.appmanager.AppInfoFeature";
     private static final String CONTROLLER =
             "com.android.settings.applications.appinfo.AppButtonsPreferenceController";
 
-    private ArchiveFlowHooks() { }
+    private ArchiveFlowHooks() {}
 
-    static int install(XposedModule m, ClassLoader cl) throws Throwable {
-        Class<?> feature = Class.forName(FEATURE, false, cl);
-        Class<?> ctrl = Class.forName(CONTROLLER, false, cl);
-        Method open = feature.getDeclaredMethod("performOpenButton", Intent.class, ctrl);
-        Method update = feature.getDeclaredMethod("updateAppArchiveAndRestoreButtonStatus", ctrl);
-        open.setAccessible(true);
-        update.setAccessible(true);
+    /** Throws if this Settings build doesn't have the expected classes and methods. */
+    static void install(XposedModule m, ClassLoader cl) throws ReflectiveOperationException {
+        Class<?> feature = Class.forName(ArchiveToOpenModule.APP_INFO_FEATURE, false, cl);
+        Class<?> controller = Class.forName(CONTROLLER, false, cl);
+        Method performOpen =
+                feature.getDeclaredMethod("performOpenButton", Intent.class, controller);
+        Method updateArchive =
+                feature.getDeclaredMethod("updateAppArchiveAndRestoreButtonStatus", controller);
 
-        m.hook(open)
+        m.hook(performOpen)
                 .setId("ato_perform_open_button")
-                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                .intercept(chain -> {
-                    Object r = chain.proceed();
-                    try {
-                        afterOpen(chain, r);
-                    } catch (Throwable t) {
-                        m.log(Log.ERROR, TAG, "afterOpen failed", t);
-                    }
-                    return r;
-                });
+                .intercept(
+                        chain -> {
+                            Object handled = chain.proceed();
+                            if (Boolean.TRUE.equals(handled)) {
+                                showOpen(
+                                        chain.getThisObject(),
+                                        (Intent) chain.getArg(0),
+                                        chain.getArg(1));
+                            }
+                            return handled;
+                        });
 
-        m.hook(update)
+        m.hook(updateArchive)
                 .setId("ato_update_archive_restore")
-                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                .intercept(chain -> {
-                    Object r = chain.proceed();
-                    try {
-                        afterUpdate(chain);
-                    } catch (Throwable t) {
-                        m.log(Log.ERROR, TAG, "afterUpdate failed", t);
-                    }
-                    return r;
-                });
-
-        m.log(Log.INFO, TAG, "hooked " + FEATURE + "#performOpenButton / #updateAppArchiveAndRestoreButtonStatus");
-        return 2;
+                .intercept(
+                        chain -> {
+                            Object result = chain.proceed();
+                            hideArchive(chain.getThisObject(), chain.getArg(0));
+                            return result;
+                        });
     }
 
-    private static void afterOpen(XposedInterface.Chain chain, Object result) {
-        if (!(result instanceof Boolean) || !((Boolean) result)) return;   // feature not handling it
-        Object controller = chain.getArgs().size() > 1 ? chain.getArg(1) : null;
-        Boolean archived = isArchived(controller);
-        if (archived == null || archived) return;                          // unknown or archived: stock
+    private static void showOpen(Object feature, Intent launch, Object controller) {
+        if (!isNotArchived(controller)) return;
+        if (!(field(feature, "mOpenButton") instanceof View open)) return;
 
-        Object feat = chain.getThisObject();
-        View open = (View) field(feat, "mOpenButton");
-        if (open == null) return;
-        Intent intent = (Intent) chain.getArg(0);
-        boolean launchable = intent != null;
-
+        boolean launchable = launch != null;
         open.setVisibility(launchable ? View.VISIBLE : View.GONE);
         open.setEnabled(launchable);
         if (launchable && !open.hasOnClickListeners()) {
-            // Stock normally wires this itself (user-aware). Only if it didn't, launch for the
-            // page's user: ColorOS clone ("multi app") user id, else the controller's user id.
-            final int user = pageUser(feat, controller);
-            open.setOnClickListener(v -> {
-                try { UserLaunch.start(v.getContext(), intent, user); } catch (Throwable ignored) { }
-            });
+            // 17.0.0 wires this itself (user-aware). If a build doesn't, use the page's user.
+            int user = pageUser(feature, controller);
+            open.setOnClickListener(
+                    v -> {
+                        try {
+                            UserLaunch.start(v.getContext(), launch, user);
+                        } catch (Throwable ignored) {
+                            // Nothing to open after all: a dead button beats crashing Settings.
+                        }
+                    });
         }
     }
 
-    private static void afterUpdate(XposedInterface.Chain chain) {
-        Object controller = chain.getArg(0);
-        Boolean archived = isArchived(controller);
-        if (archived == null || archived) return;                          // keep Restore
-        View recover = (View) field(chain.getThisObject(), "mRecoverButton");
-        if (recover != null && recover.getVisibility() != View.GONE) recover.setVisibility(View.GONE);
+    /** The same button is Archive or Restore depending on the app; only Archive gets hidden. */
+    private static void hideArchive(Object feature, Object controller) {
+        if (isNotArchived(controller) && field(feature, "mRecoverButton") instanceof View archive) {
+            archive.setVisibility(View.GONE);
+        }
     }
 
+    /** ColorOS clone ("multi app") user id if the page shows a clone, else the controller's. */
     private static int pageUser(Object feature, Object controller) {
-        try {
-            Object multi = field(feature, "mMultiAppUserId");
-            if (multi instanceof Integer && (Integer) multi > 0) return (Integer) multi;
-            Object uid = field(controller, "mUserId");
-            if (uid instanceof Integer) return (Integer) uid;
-        } catch (Throwable ignored) { }
+        if (field(feature, "mMultiAppUserId") instanceof Integer clone && clone > 0) return clone;
+        if (field(controller, "mUserId") instanceof Integer user) return user;
         return UserLaunch.myUser();
     }
 
-    // ----------------------------------------------------------------- reflection
-
-    /** controller.mFragment.mAppEntry.info.isArchived, or null if it can't be read. */
-    private static Boolean isArchived(Object controller) {
-        try {
-            Object frag = field(controller, "mFragment");
-            Object entry = field(frag, "mAppEntry");
-            Object info = field(entry, "info");
-            if (!(info instanceof ApplicationInfo)) return null;
-            Field f = ApplicationInfo.class.getField("isArchived");
-            return f.getBoolean(info);
-        } catch (Throwable t) {
-            return null;
-        }
+    /** False for archived apps, and also when the state can't be read: both keep the stock UI. */
+    private static boolean isNotArchived(Object controller) {
+        Object appInfo = field(field(field(controller, "mFragment"), "mAppEntry"), "info");
+        return Boolean.FALSE.equals(field(appInfo, "isArchived"));
     }
 
+    /** Value of a possibly private or inherited field; null if it is missing or unreadable. */
     private static Object field(Object o, String name) {
         if (o == null) return null;
         for (Class<?> c = o.getClass(); c != null; c = c.getSuperclass()) {
@@ -139,6 +118,7 @@ final class ArchiveFlowHooks {
                 f.setAccessible(true);
                 return f.get(o);
             } catch (NoSuchFieldException ignored) {
+                // Declared further up, if at all.
             } catch (Throwable t) {
                 return null;
             }
