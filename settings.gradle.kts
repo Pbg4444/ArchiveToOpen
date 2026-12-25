@@ -7,4 +7,3 @@ dependencyResolutionManagement {
 }
 rootProject.name = "ArchiveToOpen"
 include(":app")
-include(":libxposed-api")
