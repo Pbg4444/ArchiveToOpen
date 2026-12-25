@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The Xposed manager shows label and description as the module's name and description. -->
     <application
         android:allowBackup="false"
+        android:description="@string/module_description"
         android:hasCode="true"
         android:label="@string/module_name" />
 </manifest>
