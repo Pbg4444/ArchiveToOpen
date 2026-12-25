@@ -7,7 +7,7 @@ android {
 
     defaultConfig {
         applicationId = "eu.pbg4444.archivetoopen"
-        minSdk = 31
+        minSdk = 37
         targetSdk = 37
         versionCode = 2
         versionName = "1.1.0"
