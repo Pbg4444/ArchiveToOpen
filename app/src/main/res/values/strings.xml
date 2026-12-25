@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="module_name">Archive To Open</string>
+    <string name="module_description">Brings back the Open button on the App info page in ColorOS 17, in place of Archive. Archived apps keep their Restore button.</string>
 </resources>
