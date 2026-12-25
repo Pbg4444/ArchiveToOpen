@@ -12,7 +12,7 @@ With the module on, you can't archive an app from its App info page.
 
 libxposed API 102 - Android SDK 37
 
-Written against Settings 17.0.0, tested on ColorOS 17.0.1.202 EU
+Written against ColorOS 17.0.1.202 EU (Settings 17.0.0)
 
 ## Setup
 
