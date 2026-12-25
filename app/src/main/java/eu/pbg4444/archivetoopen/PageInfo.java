@@ -13,13 +13,13 @@ import java.util.List;
 final class PageInfo {
     private static final String ARG_PACKAGE = "package";
     private static final String EXTRA_FRAGMENT_ARGS = ":settings:show_fragment_args";
-    private static final String EXTRA_USER_ID = "userId";                       // ColorOS launcher
+    private static final String EXTRA_USER_ID = "userId"; // ColorOS launcher
     private static final String EXTRA_USER_HANDLE = "android.intent.extra.user_handle";
 
     // Settings uses androidx fragments, which this module doesn't compile against: reflect, cache.
     private static Method getSupportFragmentManager, getFragments, getArguments;
 
-    private PageInfo() { }
+    private PageInfo() {}
 
     /** Package shown by the top fragment or the launching intent; null on any other page. */
     static String packageName(Activity a) {

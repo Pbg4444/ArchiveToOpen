@@ -13,17 +13,24 @@ import java.util.Set;
 final class Labels {
     private static final String SETTINGS = ArchiveToOpenModule.SETTINGS;
 
-    private static final String[] ARCHIVE_RES = {"oplus_archive", "archive", "archive_app", "app_archive"};
+    private static final String[] ARCHIVE_RES = {
+        "oplus_archive", "archive", "archive_app", "app_archive"
+    };
     private static final String[] ARCHIVE_LITERALS = {"archive", "归档", "存档", "归档应用"};
-    private static final String[] OPEN_RES = {"oplus_open", "launch", "open", "app_launch", "open_app"};
-    private static final String[] SKIP_IN_NAME = {"unarchive", "restore", "dialog", "summary", "notification"};
+    // launch_instant_app is what 17.0.0 itself puts on the Open button; the rest are guesses.
+    private static final String[] OPEN_RES = {
+        "launch_instant_app", "oplus_open", "launch", "open", "app_launch", "open_app"
+    };
+    private static final String[] SKIP_IN_NAME = {
+        "unarchive", "restore", "dialog", "summary", "notification"
+    };
     private static final int MAX_ARCHIVE_LEN = 24;
     private static final int MAX_OPEN_LEN = 16;
 
     private static Set<String> archive;
     private static String open;
 
-    private Labels() { }
+    private Labels() {}
 
     /** Resolves the labels once per process. {@code c} must be a Settings context. */
     static synchronized void init(Context c) {
@@ -56,7 +63,7 @@ final class Labels {
         return s == null ? "" : s.toString().trim().toLowerCase(Locale.ROOT);
     }
 
-    /** Any Settings string whose resource name mentions "archive" (but isn't restore/dialog/...). */
+    /** Any Settings string whose resource name mentions "archive" (but not restore/dialog/...). */
     private static void addFromRStringClass(Context c, Resources r, Set<String> out) {
         try {
             Class<?> rs = Class.forName(SETTINGS + ".R$string", false, c.getClassLoader());
