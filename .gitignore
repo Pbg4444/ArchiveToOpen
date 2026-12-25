@@ -1,0 +1,13 @@
+# Gradle / Android
+.gradle/
+build/
+local.properties
+
+# IDE
+.idea/
+*.iml
+
+# APKs (build output, or a Settings APK kept here for reference) and signing keys
+*.apk
+*.jks
+*.keystore
