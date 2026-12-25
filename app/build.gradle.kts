@@ -3,6 +3,7 @@ plugins { id("com.android.application") }
 android {
     namespace = "eu.pbg4444.archivetoopen"
     compileSdk = 37
+    enableKotlin = false    // Java only: keeps the 2 MB Kotlin standard library out of the APK
 
     defaultConfig {
         applicationId = "eu.pbg4444.archivetoopen"
