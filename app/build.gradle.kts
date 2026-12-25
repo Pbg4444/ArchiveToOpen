@@ -40,9 +40,7 @@ android {
     lint { abortOnError = false; checkReleaseBuilds = false }
 }
 
-tasks.withType<JavaCompile>().configureEach { options.encoding = "UTF-8" }
-
 dependencies {
-    compileOnly(project(":libxposed-api"))
-    compileOnly("androidx.annotation:annotation:1.9.1")
+    // Provided by the Xposed framework at runtime, so it must not be packaged.
+    compileOnly("io.github.libxposed:api:102.0.0")
 }
