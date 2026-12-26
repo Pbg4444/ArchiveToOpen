@@ -23,5 +23,3 @@ It logs `flow hooks installed` under the `ArchiveToOpen` tag. `flow hooks unavai
 ## Build
 
 `gradle assembleRelease` with JDK 17 and Android SDK 37, or the GitHub Actions workflow.
-
-Made by Claude Code <3
