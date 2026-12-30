@@ -1,5 +1,5 @@
 # Archive To Open (ColorOS 17 Global)
-[LSPosed module](https://github.com/Xposed-Modules-Repo/eu.pbg4444.archivetoopen)
+[XPosed module](https://github.com/Xposed-Modules-Repo/eu.pbg4444.archivetoopen)
 
 An Xposed module that turns the App info page's new *Archive* button back into *Open*:
 
